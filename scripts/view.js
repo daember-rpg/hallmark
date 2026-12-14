@@ -1,0 +1,273 @@
+// Wizard markup. Pure string rendering, shared by the Foundry app and the standalone preview.
+import {
+  ACTION_COSTS, SHAPES, PRESETS, FREQ_PER, CONDITIONS, DURATIONS, DEGREES,
+  esc, rateDamage, rateDC, suggestedTraits, defaultImg, isArea
+} from "./builder.js";
+
+export const STEPS = [
+  { label: "Concept", icon: "fa-feather" },
+  { label: "Shape", icon: "fa-draw-polygon" },
+  { label: "Effect", icon: "fa-bolt" },
+  { label: "Review", icon: "fa-scroll" }
+];
+
+const opt = (value, label, current) =>
+  `<option value="${esc(value)}"${String(value) === String(current) ? " selected" : ""}>${esc(label)}</option>`;
+
+const field = (label, inner, hint = "") => `
+  <label class="hm-field">
+    <span class="hm-label">${label}</span>
+    ${inner}
+    ${hint ? `<span class="hm-hint">${hint}</span>` : ""}
+  </label>`;
+
+const seg = (action, items, current, extra = "") => `
+  <div class="hm-seg">
+    ${items.map((i) => `<button type="button" class="${String(i.value) === String(current) ? "active" : ""}"
+      data-action="${action}" data-value="${esc(i.value)}" ${extra}>${i.glyph ? `<span class="hm-glyph">${i.glyph}</span>` : ""}${esc(i.label)}</button>`).join("")}
+  </div>`;
+
+function stepConcept(s, ctx) {
+  const lib = ctx.library || [];
+  const freq = s.frequency;
+  return `
+    <h2 class="hm-h">Start from</h2>
+    <div class="hm-presets">
+      ${Object.entries(PRESETS).map(([k, p]) => `
+        <button type="button" class="hm-preset" data-action="preset" data-preset="${k}">
+          <i class="fa-solid ${p.icon}"></i><b>${p.label}</b><small>${p.hint}</small>
+        </button>`).join("")}
+    </div>
+    ${lib.length ? `
+      <div class="hm-library">
+        <span class="hm-label"><i class="fa-solid fa-book-bookmark"></i> Your library</span>
+        <div class="hm-lib-list">
+          ${lib.map((e) => `
+            <span class="hm-lib-item">
+              <button type="button" data-action="loadLibrary" data-id="${esc(e.id)}">${esc(e.name)}</button>
+              <button type="button" class="hm-x" data-action="deleteLibrary" data-id="${esc(e.id)}" title="Remove from library"><i class="fa-solid fa-xmark"></i></button>
+            </span>`).join("")}
+        </div>
+      </div>` : ""}
+
+    <h2 class="hm-h">Identity</h2>
+    <div class="hm-row">
+      ${field("Ability name", `<input type="text" data-field="name" value="${esc(s.name)}" placeholder="Glacial Charge">`)}
+      ${field("Refer to the creature as", `<input type="text" data-field="subject" value="${esc(s.subject)}" placeholder="The frost wyrm">`, "Used in the generated text.")}
+    </div>
+
+    <h2 class="hm-h">Action cost</h2>
+    ${seg("setCost", ACTION_COSTS, s.actionCost)}
+    ${["reaction", "free"].includes(s.actionCost) ? field("Trigger", `<input type="text" data-field="trigger" value="${esc(s.trigger)}" placeholder="A creature moves adjacent to it">`) : ""}
+
+    <h2 class="hm-h">Frequency</h2>
+    ${seg("setFreq", [{ value: "none", label: "At will" }, { value: "recharge", label: "Recharge" }, { value: "per", label: "Limited" }], freq.mode)}
+    ${freq.mode === "recharge" ? `<div class="hm-row hm-row-tight">${field("Can't use again for", `<input type="text" data-field="frequency.recharge" value="${esc(freq.recharge)}" placeholder="1d4">`, "rounds — rolled privately when used")}</div>` : ""}
+    ${freq.mode === "per" ? `<div class="hm-row hm-row-tight">
+        ${field("Uses", `<input type="number" min="1" data-type="number" data-field="frequency.max" value="${esc(freq.max)}">`)}
+        ${field("Per", `<select data-field="frequency.per">${FREQ_PER.map((p) => opt(p.value, p.label, freq.per)).join("")}</select>`)}
+      </div>` : ""}
+
+    <h2 class="hm-h">Traits</h2>
+    <div class="hm-chips">
+      ${s.traits.map((t) => `<span class="hm-chip">${esc(t)}<button type="button" data-action="removeTrait" data-trait="${esc(t)}"><i class="fa-solid fa-xmark"></i></button></span>`).join("")}
+      <input type="text" class="hm-trait-input" list="hm-traits-${ctx.uid}" placeholder="Add trait…" data-trait-input>
+      <datalist id="hm-traits-${ctx.uid}">${(ctx.traitOptions || []).map((t) => `<option value="${esc(t)}">`).join("")}</datalist>
+    </div>
+    ${suggestedTraits(s).length ? `<div class="hm-suggest">Suggested: ${suggestedTraits(s).map((t) =>
+      `<button type="button" data-action="addTrait" data-trait="${esc(t)}">+ ${esc(t)}</button>`).join("")}</div>` : ""}
+
+    <details class="hm-more"${s.requirements ? " open" : ""}>
+      <summary>More options</summary>
+      ${field("Requirements", `<input type="text" data-field="requirements" value="${esc(s.requirements)}" placeholder="The creature is flying">`)}
+    </details>`;
+}
+
+function stepShape(s) {
+  const t = s.shape.type;
+  const sizeLabel = { line: "Length (ft)", cone: "Length (ft)", burst: "Radius (ft)", emanation: "Radius (ft)" }[t];
+  return `
+    <h2 class="hm-h">Area</h2>
+    <div class="hm-shapes">
+      ${SHAPES.map((sh) => `
+        <button type="button" class="hm-shape ${sh.value === t ? "active" : ""}" data-action="setShape" data-value="${sh.value}">
+          ${shapeIcon(sh.value)}<span>${sh.label}</span>
+        </button>`).join("")}
+    </div>
+    <div class="hm-row">
+      ${sizeLabel ? field(sizeLabel, `<input type="number" step="5" min="5" data-type="number" data-field="shape.size" value="${esc(s.shape.size)}">`) : ""}
+      ${t === "line" ? field("Width (ft)", `<input type="number" step="5" min="5" data-type="number" data-field="shape.width" value="${esc(s.shape.width)}">`) : ""}
+      ${["burst", "single"].includes(t) ? field("Range (ft)", `<input type="number" step="5" min="0" data-type="number" data-field="shape.range" value="${esc(s.shape.range)}">`, t === "single" ? "0 = within reach" : "") : ""}
+    </div>
+
+    ${t === "line" ? `
+      <div class="hm-card-toggle ${s.movement.enabled ? "on" : ""}">
+        <label class="hm-switch">
+          <input type="checkbox" data-field="movement.enabled" data-type="bool" data-rerender ${s.movement.enabled ? "checked" : ""}>
+          <span class="hm-switch-ui"></span>
+          <span><b>Charge</b> — the creature moves along the line and hits everything in its path</span>
+        </label>
+        ${s.movement.enabled ? `<div class="hm-row hm-row-tight">
+          ${field("Movement", `<select data-field="movement.kind">${[["stride", "Stride"], ["fly", "Fly"], ["burrow", "Burrow"], ["swim", "Swim"]].map(([v, l]) => opt(v, l, s.movement.kind)).join("")}</select>`)}
+          ${field("Distance", `<select data-field="movement.distance" data-rerender>${[["speed", "Its Speed"], ["double", "Twice its Speed"], ["feet", "Fixed distance"]].map(([v, l]) => opt(v, l, s.movement.distance)).join("")}</select>`)}
+          ${s.movement.distance === "feet" ? field("Feet", `<input type="number" step="5" min="5" data-type="number" data-field="movement.feet" value="${esc(s.movement.feet)}">`) : ""}
+        </div>` : ""}
+      </div>` : ""}`;
+}
+
+function shapeIcon(type) {
+  const c = "currentColor";
+  const svgs = {
+    single: `<circle cx="24" cy="24" r="6" fill="${c}"/><circle cx="24" cy="24" r="14" fill="none" stroke="${c}" stroke-width="2" stroke-dasharray="4 4"/>`,
+    line: `<rect x="6" y="20" width="36" height="8" rx="2" fill="${c}" opacity=".85"/><circle cx="8" cy="24" r="4" fill="${c}"/>`,
+    cone: `<path d="M8 24 L42 8 Q46 24 42 40 Z" fill="${c}" opacity=".85"/>`,
+    burst: `<circle cx="24" cy="24" r="16" fill="${c}" opacity=".85"/><path d="M4 44 L18 30" stroke="${c}" stroke-width="2" stroke-dasharray="3 3"/>`,
+    emanation: `<circle cx="24" cy="24" r="18" fill="none" stroke="${c}" stroke-width="6" opacity=".85"/><circle cx="24" cy="24" r="5" fill="${c}"/>`,
+    none: `<circle cx="24" cy="24" r="14" fill="none" stroke="${c}" stroke-width="2"/><path d="M14 34 L34 14" stroke="${c}" stroke-width="2"/>`
+  };
+  return `<svg viewBox="0 0 48 48" class="hm-shape-svg">${svgs[type]}</svg>`;
+}
+
+function badge(r) {
+  if (!r) return "";
+  return `<span class="hm-badge hm-tone-${r.tone}" title="${esc(r.detail)}">${esc(r.label)}</span>`;
+}
+
+function stepEffect(s, ctx) {
+  const dmgR = rateDamage(s, ctx.level);
+  const dcR = rateDC(s, ctx.level);
+  const hasSave = s.save.type !== "none";
+  return `
+    <div class="hm-level">
+      <span><i class="fa-solid fa-scale-balanced"></i> Balance for level</span>
+      <input type="number" min="-1" max="24" data-type="number" data-level value="${esc(ctx.level)}">
+    </div>
+
+    <h2 class="hm-h">Saving throw</h2>
+    <div class="hm-row">
+      ${field("Save", `<select data-field="save.type" data-rerender>${[["none", "None"], ["fortitude", "Fortitude"], ["reflex", "Reflex"], ["will", "Will"]].map(([v, l]) => opt(v, l, s.save.type)).join("")}</select>`)}
+      ${hasSave ? field(`DC ${badge(dcR)}`, `<div class="hm-inline-input"><input type="number" data-type="number" data-field="save.dc" value="${esc(s.save.dc)}"><button type="button" class="hm-ghost" data-action="suggestDC" title="Use High DC for this level"><i class="fa-solid fa-wand-magic-sparkles"></i></button></div>`, dcR ? esc(dcR.detail) : "") : ""}
+    </div>
+    ${hasSave ? `<label class="hm-switch">
+        <input type="checkbox" data-field="save.basic" data-type="bool" data-rerender ${s.save.basic ? "checked" : ""}>
+        <span class="hm-switch-ui"></span>
+        <span><b>Basic save</b> — half on success, double on critical failure</span>
+      </label>` : ""}
+
+    <h2 class="hm-h">Damage ${badge(dmgR)}</h2>
+    <div class="hm-damage">
+      ${s.damage.map((r, i) => `
+        <div class="hm-dmg-row">
+          <input type="text" data-field="damage.${i}.formula" value="${esc(r.formula)}" placeholder="14d8">
+          <select data-field="damage.${i}.type">${(ctx.damageTypes || []).map((t) => opt(t, t, r.type)).join("")}</select>
+          <label class="hm-mini"><input type="checkbox" data-type="bool" data-field="damage.${i}.persistent" ${r.persistent ? "checked" : ""}> persistent</label>
+          <button type="button" class="hm-x" data-action="removeDamage" data-index="${i}" title="Remove"><i class="fa-solid fa-trash"></i></button>
+        </div>`).join("")}
+      <div class="hm-dmg-actions">
+        <button type="button" class="hm-ghost" data-action="addDamage"><i class="fa-solid fa-plus"></i> Add damage</button>
+        ${s.damage.length ? `<button type="button" class="hm-ghost" data-action="suggestDamage"><i class="fa-solid fa-wand-magic-sparkles"></i> Suggest for level</button>` : ""}
+      </div>
+      ${dmgR ? `<p class="hm-hint">${esc(dmgR.detail)}</p>` : ""}
+    </div>
+
+    ${hasSave ? `
+      <h2 class="hm-h">Extra effects by result</h2>
+      <p class="hm-hint">${s.save.basic ? "Optional conditions on top of the basic save damage." : "What happens on each degree of success."}</p>
+      <div class="hm-degrees">
+        ${DEGREES.map(({ key, label }) => {
+          const d = s.degrees[key];
+          return `
+          <div class="hm-degree hm-degree-${key}">
+            <div class="hm-degree-head">${label}</div>
+            <div class="hm-chips">
+              ${d.conditions.map((c, i) => `<span class="hm-chip hm-chip-cond">${esc(c.name)}${c.value ? ` ${c.value}` : ""}${c.duration ? ` <small>${esc(DURATIONS.find((x) => x.value === c.duration)?.label ?? "")}</small>` : ""}
+                <button type="button" data-action="removeCondition" data-degree="${key}" data-index="${i}"><i class="fa-solid fa-xmark"></i></button></span>`).join("")}
+            </div>
+            <div class="hm-cond-add">
+              <select data-cond-name>${opt("", "Condition…", "")}${CONDITIONS.map((c) => opt(c.name, c.name, "")).join("")}</select>
+              <input type="number" min="1" max="4" placeholder="Value" data-cond-value>
+              <select data-cond-duration>${DURATIONS.map((x) => opt(x.value, x.label, "")).join("")}</select>
+              <button type="button" class="hm-ghost" data-action="addCondition" data-degree="${key}"><i class="fa-solid fa-plus"></i></button>
+            </div>
+            <input type="text" data-field="degrees.${key}.note" value="${esc(d.note)}" placeholder="Other effect (optional)">
+          </div>`;
+        }).join("")}
+      </div>` : ""}`;
+}
+
+function stepReview(s, ctx) {
+  return `
+    <h2 class="hm-h">Flavor</h2>
+    ${field("Opening text", `<textarea data-field="flavor" rows="3" placeholder="Ice cracks beneath its claws as it lowers its head…">${esc(s.flavor)}</textarea>`, "Appears before the rules text.")}
+    ${field("Closing text", `<textarea data-field="extra" rows="2" placeholder="Any extra rule or note">${esc(s.extra)}</textarea>`)}
+
+    <h2 class="hm-h">Icon</h2>
+    <div class="hm-icon-row">
+      <img src="${esc(s.img || defaultImg(s))}" alt="">
+      <input type="text" data-field="img" value="${esc(s.img)}" placeholder="Default: action icon">
+      <button type="button" class="hm-ghost" data-action="pickImage"><i class="fa-solid fa-folder-open"></i> Browse</button>
+    </div>
+
+    <details class="hm-more"${s.override.enabled ? " open" : ""}>
+      <summary>Edit the final text by hand</summary>
+      <label class="hm-switch">
+        <input type="checkbox" data-field="override.enabled" data-type="bool" data-rerender ${s.override.enabled ? "checked" : ""}>
+        <span class="hm-switch-ui"></span>
+        <span>Use my own text instead of the generated one</span>
+      </label>
+      ${s.override.enabled ? `<textarea class="hm-code" data-field="override.html" rows="9">${esc(s.override.html || ctx.generated || "")}</textarea>
+        <p class="hm-hint">Inline tags like @Damage, @Check and @Template still work.</p>` : ""}
+    </details>`;
+}
+
+export function renderSide(s, ctx) {
+  const cost = ACTION_COSTS.find((c) => c.value === s.actionCost);
+  const dmgR = rateDamage(s, ctx.level);
+  const dcR = rateDC(s, ctx.level);
+  return `
+    <div class="hm-side-label">Live preview</div>
+    <article class="hm-card">
+      <header class="hm-card-head">
+        <img src="${esc(s.img || defaultImg(s))}" alt="">
+        <div>
+          <div class="hm-card-name">${esc(s.name || "New Ability")} ${cost?.glyph ? `<span class="hm-glyph">${cost.glyph}</span>` : ""}</div>
+          <div class="hm-card-traits">${s.traits.map((t) => `<span>${esc(t)}</span>`).join("")}</div>
+        </div>
+      </header>
+      <div class="hm-card-body" data-preview>${ctx.preview || ""}</div>
+    </article>
+    <div class="hm-ratings">
+      ${dmgR ? `<div><span>Damage</span>${badge(dmgR)}</div>` : ""}
+      ${dcR ? `<div><span>DC</span>${badge(dcR)}</div>` : ""}
+      ${isArea(s) ? `<div><span>Use</span><span class="hm-muted">${s.frequency.mode === "none" ? "At will" : "Limited"}</span></div>` : ""}
+      <div><span>Level</span><span class="hm-muted">${esc(ctx.level)}</span></div>
+    </div>
+    ${ctx.actorName ? `<div class="hm-target"><i class="fa-solid fa-dragon"></i> ${esc(ctx.actorName)}</div>` : ""}`;
+}
+
+export function renderWizard(s, ctx) {
+  const step = ctx.step;
+  const body = [stepConcept, stepShape, stepEffect, stepReview][step](s, ctx);
+  const last = step === STEPS.length - 1;
+  return `
+  <div class="hm-shell">
+    <nav class="hm-steps">
+      ${STEPS.map((st, i) => `
+        <button type="button" class="hm-step ${i === step ? "active" : ""} ${i < step ? "done" : ""}" data-action="goStep" data-step="${i}">
+          <span class="hm-step-num">${i < step ? '<i class="fa-solid fa-check"></i>' : i + 1}</span>${st.label}
+        </button>`).join('<span class="hm-step-line"></span>')}
+    </nav>
+    <div class="hm-main">
+      <section class="hm-form" data-scroll>${body}</section>
+      <aside class="hm-side">${renderSide(s, ctx)}</aside>
+    </div>
+    <footer class="hm-footer">
+      <button type="button" class="hm-btn hm-btn-quiet" data-action="back" ${step === 0 ? "disabled" : ""}><i class="fa-solid fa-arrow-left"></i> Back</button>
+      <span class="hm-spacer"></span>
+      <button type="button" class="hm-btn hm-btn-quiet" data-action="saveLibrary"><i class="fa-solid fa-book-bookmark"></i> Save to library</button>
+      ${last
+        ? `<button type="button" class="hm-btn hm-btn-primary" data-action="create"><i class="fa-solid fa-feather-pointed"></i> ${ctx.editing ? "Update ability" : "Add to sheet"}</button>`
+        : `<button type="button" class="hm-btn hm-btn-primary" data-action="next">Next <i class="fa-solid fa-arrow-right"></i></button>`}
+    </footer>
+  </div>`;
+}

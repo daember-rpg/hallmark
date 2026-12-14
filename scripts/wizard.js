@@ -1,9 +1,9 @@
-import { MODULE_ID } from "./constants.js";
+import { MODULE_ID, SETTING_KEEP_OPEN } from "./constants.js";
 import {
   defaultState, buildDescription, buildItemData, mockEnrich, DAMAGE_TYPES, TRAIT_FALLBACK, esc
 } from "./builder.js";
 import { renderWizard, renderSide, STEPS } from "./view.js";
-import { applyAction, applyInput, addConditionFromSelect } from "./controller.js";
+import { applyAction, applyInput, addConditionFromSelect, switchDie, validateFormula } from "./controller.js";
 import { Library } from "./library.js";
 
 const { ApplicationV2 } = foundry.applications.api;
@@ -56,6 +56,10 @@ export class HallmarkWizard extends ApplicationV2 {
       suggestDamage: HallmarkWizard._onStateAction,
       suggestDC: HallmarkWizard._onStateAction,
       addIdea: HallmarkWizard._onStateAction,
+      randomName: HallmarkWizard._onStateAction,
+      editExisting: HallmarkWizard._onEditExisting,
+      exportLibrary: HallmarkWizard._onExportLibrary,
+      importLibrary: HallmarkWizard._onImportLibrary,
       removeCondition: HallmarkWizard._onStateAction
     }
   };
@@ -93,6 +97,10 @@ export class HallmarkWizard extends ApplicationV2 {
       level: this.level,
       actorName: this.actor?.name,
       editing: !!this.item,
+      editingId: this.item?.id,
+      existing: (this.actor?.items ?? []).filter((i) => i.flags?.[MODULE_ID]?.state).map((i) => ({ id: i.id, name: i.name })),
+      showLibrary: game.user.isGM,
+      keepOpen: game.settings.get(MODULE_ID, SETTING_KEEP_OPEN),
       library: game.user.isGM ? Library.list() : [],
       damageTypes,
       traitOptions,
@@ -125,6 +133,14 @@ export class HallmarkWizard extends ApplicationV2 {
     root.addEventListener("change", (ev) => this._onField(ev, true));
     root.addEventListener("keydown", (ev) => {
       const t = ev.target;
+      if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
+        ev.preventDefault();
+        return HallmarkWizard._onCreate.call(this);
+      }
+      if (ev.key === "Enter" && t.matches?.("input[type='text'], input[type='number']") && !t.matches("[data-trait-input]")) {
+        ev.preventDefault();
+        t.blur();
+      }
       if (t.matches?.("[data-trait-input]") && ev.key === "Enter") {
         ev.preventDefault();
         this._addTraitFromInput(t);
@@ -148,6 +164,20 @@ export class HallmarkWizard extends ApplicationV2 {
       if (committed) this._addTraitFromInput(el);
       return;
     }
+    if (el.matches?.("[data-lib-filter]")) {
+      const q = el.value.trim().toLowerCase();
+      for (const item of this.element.querySelectorAll("[data-lib-name]")) item.hidden = q && !item.dataset.libName.includes(q);
+      return;
+    }
+    if (el.matches?.("[data-keep-open]")) {
+      if (committed) game.settings.set(MODULE_ID, SETTING_KEEP_OPEN, el.checked);
+      return;
+    }
+    if (el.matches?.("[data-die-switch]")) {
+      if (committed && switchDie(this.ability, el)) this.render();
+      return;
+    }
+    if (el.matches?.("[data-validate='formula']")) validateFormula(el);
     if (el.matches?.("[data-cond-add]")) {
       if (committed && addConditionFromSelect(this.ability, el)) this.render();
       return;
@@ -242,6 +272,50 @@ export class HallmarkWizard extends ApplicationV2 {
     this.render();
   }
 
+  _syncTitle() {
+    const el = this.element?.querySelector(".window-title");
+    if (el) el.textContent = this.title;
+  }
+
+  static _onEditExisting(event, target) {
+    const item = this.actor?.items.get(target.dataset.id);
+    const saved = item?.flags?.[MODULE_ID]?.state;
+    if (!saved) return;
+    this.item = item;
+    this.ability = foundry.utils.mergeObject(defaultState(), foundry.utils.deepClone(saved), { inplace: false });
+    this._syncTitle();
+    this.render();
+  }
+
+  static _onExportLibrary() {
+    const entries = Library.list().map(({ name, state }) => ({ name, state }));
+    const json = JSON.stringify({ module: MODULE_ID, version: 1, entries }, null, 2);
+    const save = foundry.utils.saveDataToFile ?? globalThis.saveDataToFile;
+    save(json, "application/json", "hallmark-library.json");
+  }
+
+  static _onImportLibrary() {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.addEventListener("change", async () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        const entries = Array.isArray(data) ? data : data.entries;
+        if (!Array.isArray(entries)) throw new Error("No entries found");
+        const { added, updated } = await Library.importEntries(entries);
+        ui.notifications.info(`Hallmark: imported ${added} new and updated ${updated} abilities.`);
+        this.render();
+      } catch (err) {
+        console.error(`${MODULE_ID} | import failed`, err);
+        ui.notifications.error("Hallmark: that file isn't a Hallmark library export.");
+      }
+    });
+    input.click();
+  }
+
   static async _onCreate() {
     if (!this.actor) return ui.notifications.warn("Hallmark: no creature selected.");
     await loadConditionIndex().then((i) => { this.condIndex = i; });
@@ -256,11 +330,17 @@ export class HallmarkWizard extends ApplicationV2 {
         await this.item.update(data);
         ui.notifications.info(`Hallmark: updated ${data.name} on ${this.actor.name}.`);
       } else {
-        await this.actor.createEmbeddedDocuments("Item", [data]);
+        const [created] = await this.actor.createEmbeddedDocuments("Item", [data]);
+        this._lastCreated = created;
         ui.notifications.info(`Hallmark: added ${data.name} to ${this.actor.name}.`);
       }
       if (dropped.length) ui.notifications.warn(`Hallmark: these traits aren't valid PF2e action traits and were skipped: ${dropped.join(", ")}`);
-      this.close();
+      if (game.settings.get(MODULE_ID, SETTING_KEEP_OPEN)) {
+        // Stay open: the current setup becomes the starting point for a variant.
+        this.item = null;
+        this._syncTitle();
+        this.render();
+      } else this.close();
     } catch (err) {
       console.error(`${MODULE_ID} | could not save ability`, err);
       ui.notifications.error("Hallmark: could not save the ability. See the console (F12) for details.");

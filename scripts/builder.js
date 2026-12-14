@@ -578,3 +578,54 @@ export function degreeTips(s) {
   if (all.length > 3) tips.push("Many conditions slow the table down. One strong rider per degree is usually enough.");
   return tips;
 }
+
+// ---------- names ----------
+const NAME_ADJ = {
+  cold: ["Glacial", "Frost", "Rime", "Hoarfrost", "Winter's"],
+  fire: ["Searing", "Cinder", "Ember", "Infernal", "Blazing"],
+  electricity: ["Storm", "Thunder", "Arc", "Galvanic"],
+  acid: ["Caustic", "Corroding", "Bile"],
+  sonic: ["Thundering", "Shrieking", "Resonant"],
+  mental: ["Mind", "Dread", "Psychic"],
+  poison: ["Venom", "Toxic", "Blight"],
+  void: ["Withering", "Void", "Grave"],
+  vitality: ["Radiant", "Sacred", "Vital"],
+  spirit: ["Spectral", "Soul", "Phantom"],
+  force: ["Arcane", "Kinetic", "Shattering"],
+  bludgeoning: ["Crushing", "Trampling", "Battering"],
+  piercing: ["Impaling", "Lancing", "Piercing"],
+  slashing: ["Rending", "Cleaving", "Razor"],
+  bleed: ["Bloodletting", "Crimson"]
+};
+const NAME_NOUN = {
+  charge: ["Charge", "Rush", "Stampede", "Onslaught"],
+  line: ["Lance", "Torrent", "Ray", "Beam"],
+  cone: ["Breath", "Gale", "Spray", "Roar"],
+  burst: ["Blast", "Eruption", "Bombard", "Meteor"],
+  emanation: ["Nova", "Pulse", "Wave", "Aura"],
+  single: ["Strike", "Bolt", "Gaze", "Lash"],
+  none: ["Surge", "Fury", "Wrath"]
+};
+
+export function randomName(s) {
+  const type = validDamage(s)[0]?.type;
+  const adj = NAME_ADJ[type] ?? ["Dread", "Fell", "Ancient"];
+  const nouns = s.movement.enabled && s.shape.type === "line" ? NAME_NOUN.charge : NAME_NOUN[s.shape.type] ?? NAME_NOUN.none;
+  for (let i = 0; i < 10; i++) {
+    const n = `${adj[Math.floor(Math.random() * adj.length)]} ${nouns[Math.floor(Math.random() * nouns.length)]}`;
+    if (n !== s.name) return n;
+  }
+  return s.name;
+}
+
+// Change a formula's die size while keeping its average, e.g. 18d6 -> 14d8.
+export function rebaseFormula(formula, die) {
+  const f = String(formula ?? "").replace(/\s+/g, "");
+  const m = f.match(/^(\d+)d(\d+)(.*)$/i);
+  if (!m || formulaAverage(f) === null) return formula;
+  const avg = Number(m[1]) * (Number(m[2]) + 1) / 2;
+  const n = Math.max(1, Math.round(avg / ((die + 1) / 2)));
+  return `${n}d${die}${m[3]}`;
+}
+
+export const dieOf = (formula) => Number(String(formula ?? "").match(/d(\d+)/i)?.[1]) || null;

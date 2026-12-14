@@ -11,7 +11,8 @@ A guided wizard for building unique Pathfinder 2e NPC and boss abilities in Foun
 - **Balance hints** — damage and DC rated against the GM Core creature-building tables for the creature's level, with one-click suggestions
 - **Live preview** — rendered with the real PF2e inline rolls
 - **Library** — save abilities and reuse them on other creatures
-- **Edit later** — abilities made with Hallmark get an *Edit in Hallmark* button on their sheet
+- **Edit later** — abilities made with Hallmark get an *Edit in Hallmark* button, and are listed at the top of the wizard for that creature
+- **Quality of life** — name suggestions, die-size switcher that keeps the average, live formula check, area size in squares, damage trait kept in sync, *Add to sheet* from any step (Ctrl/Cmd + Enter), *Keep open* to build variants, library search and .json import/export
 
 ## Where to find it (GM only)
 - **Hallmark** button in the NPC sheet header

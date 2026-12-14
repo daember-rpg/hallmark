@@ -1,5 +1,5 @@
 // Pure state mutations shared by the Foundry app and the standalone preview.
-import { PRESETS, CONDITIONS, setPath, suggestDamage, suggestDC, degreeIdeas } from "./builder.js";
+import { PRESETS, CONDITIONS, setPath, getPath, suggestDamage, suggestDC, degreeIdeas, randomName, rebaseFormula, formulaAverage } from "./builder.js";
 
 // Returns true when the action was handled (caller should re-render).
 export function applyAction(state, action, el, { level }) {
@@ -54,6 +54,9 @@ export function applyAction(state, action, el, { level }) {
       else deg.note = [deg.note?.trim(), idea.note].filter(Boolean).join(" ");
       return true;
     }
+    case "randomName":
+      state.name = randomName(state);
+      return true;
     case "removeCondition":
       state.degrees[d.degree].conditions.splice(Number(d.index), 1);
       return true;
@@ -69,7 +72,32 @@ export function readInput(el) {
 }
 
 export function applyInput(state, el) {
-  setPath(state, el.dataset.field, readInput(el));
+  const path = el.dataset.field;
+  const value = readInput(el);
+  // Keep the damage-type trait in step with the main damage type.
+  if (path === "damage.0.type") {
+    const old = getPath(state, path);
+    if (old && state.traits.includes(old)) state.traits = state.traits.filter((t) => t !== old);
+    const physical = ["bludgeoning", "piercing", "slashing", "untyped", "bleed"];
+    if (value && !physical.includes(value) && !state.traits.includes(value)) state.traits.push(value);
+  }
+  setPath(state, path, value);
+}
+
+// Die-size switcher on a damage row: keeps the average.
+export function switchDie(state, el) {
+  const row = state.damage[Number(el.dataset.dieSwitch)];
+  if (!row || !el.value) return false;
+  row.formula = rebaseFormula(row.formula, Number(el.value));
+  return true;
+}
+
+// Live feedback on a damage formula without re-rendering.
+export function validateFormula(el) {
+  const avg = formulaAverage(el.value);
+  el.classList.toggle("hm-invalid", avg === null && el.value.trim() !== "");
+  const out = el.closest(".hm-dmg-row")?.querySelector(".hm-avg");
+  if (out) out.textContent = avg === null ? "invalid" : `avg ${Math.round(avg)}`;
 }
 
 // Picking a condition in a degree's "Add condition" menu adds it right away.

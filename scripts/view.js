@@ -1,7 +1,7 @@
 // Wizard markup. Pure string rendering, shared by the Foundry app and the standalone preview.
 import {
   ACTION_COSTS, SHAPES, PRESETS, FREQ_PER, CONDITIONS, DURATIONS, DEGREES,
-  esc, rateDamage, rateDC, suggestedTraits, defaultImg, degreeIdeas, ideaLabel, degreeTips
+  esc, rateDamage, rateDC, suggestedTraits, defaultImg, degreeIdeas, ideaLabel, degreeTips, formulaAverage, dieOf
 } from "./builder.js";
 
 export const STEPS = [
@@ -13,6 +13,11 @@ export const STEPS = [
 
 const opt = (value, label, current) =>
   `<option value="${esc(value)}"${String(value) === String(current) ? " selected" : ""}>${esc(label)}</option>`;
+
+const squares = (ft) => {
+  const n = Math.round((Number(ft) || 0) / 5);
+  return n ? `${n} square${n === 1 ? "" : "s"}` : "";
+};
 
 const field = (label, inner, hint = "") => `
   <label class="hm-field">
@@ -38,21 +43,35 @@ function stepConcept(s, ctx) {
           <i class="fa-solid ${p.icon}"></i><b>${p.label}</b><small>${p.hint}</small>
         </button>`).join("")}
     </div>
-    ${lib.length ? `
+    ${ctx.existing?.length ? `
       <div class="hm-library">
-        <span class="hm-label"><i class="fa-solid fa-book-bookmark"></i> Your library</span>
+        <span class="hm-label"><i class="fa-solid fa-dragon"></i> Already on ${esc(ctx.actorName)}</span>
         <div class="hm-lib-list">
+          ${ctx.existing.map((e) => `<span class="hm-lib-item ${e.id === ctx.editingId ? "active" : ""}">
+            <button type="button" data-action="editExisting" data-id="${esc(e.id)}" title="Edit this ability"><i class="fa-solid fa-pen"></i> ${esc(e.name)}</button></span>`).join("")}
+        </div>
+      </div>` : ""}
+    ${ctx.showLibrary ? `
+      <div class="hm-library">
+        <div class="hm-lib-head">
+          <span class="hm-label"><i class="fa-solid fa-book-bookmark"></i> Your library</span>
+          ${lib.length > 6 ? `<input type="text" class="hm-lib-filter" data-lib-filter placeholder="Search…">` : ""}
+          <span class="hm-spacer"></span>
+          <button type="button" class="hm-ghost hm-ghost-sm" data-action="importLibrary" title="Import abilities from a .json file"><i class="fa-solid fa-file-import"></i> Import</button>
+          ${lib.length ? `<button type="button" class="hm-ghost hm-ghost-sm" data-action="exportLibrary" title="Download your library as a .json file"><i class="fa-solid fa-file-export"></i> Export</button>` : ""}
+        </div>
+        ${lib.length ? `<div class="hm-lib-list">
           ${lib.map((e) => `
-            <span class="hm-lib-item">
+            <span class="hm-lib-item" data-lib-name="${esc(e.name.toLowerCase())}">
               <button type="button" data-action="loadLibrary" data-id="${esc(e.id)}">${esc(e.name)}</button>
               <button type="button" class="hm-x" data-action="deleteLibrary" data-id="${esc(e.id)}" title="Remove from library"><i class="fa-solid fa-xmark"></i></button>
             </span>`).join("")}
-        </div>
+        </div>` : `<p class="hm-hint">Save abilities here to reuse them on other creatures.</p>`}
       </div>` : ""}
 
     <h2 class="hm-h">Identity</h2>
     <div class="hm-row">
-      ${field("Ability name", `<input type="text" data-field="name" value="${esc(s.name)}" placeholder="Glacial Charge">`)}
+      ${field("Ability name", `<div class="hm-inline-input"><input type="text" data-field="name" value="${esc(s.name)}" placeholder="Glacial Charge"><button type="button" class="hm-ghost" data-action="randomName" title="Suggest a name"><i class="fa-solid fa-dice"></i></button></div>`)}
       ${field("Refer to the creature as", `<input type="text" data-field="subject" value="${esc(s.subject)}" placeholder="The frost wyrm">`, "Used in the generated text.")}
     </div>
 
@@ -95,7 +114,7 @@ function stepShape(s) {
         </button>`).join("")}
     </div>
     <div class="hm-row">
-      ${sizeLabel ? field(sizeLabel, `<input type="number" step="5" min="5" data-type="number" data-field="shape.size" value="${esc(s.shape.size)}">`) : ""}
+      ${sizeLabel ? field(sizeLabel, `<input type="number" step="5" min="5" data-type="number" data-rerender data-field="shape.size" value="${esc(s.shape.size)}">`, squares(s.shape.size)) : ""}
       ${t === "line" ? field("Width (ft)", `<input type="number" step="5" min="5" data-type="number" data-field="shape.width" value="${esc(s.shape.width)}">`) : ""}
       ${["burst", "single"].includes(t) ? field("Range (ft)", `<input type="number" step="5" min="0" data-type="number" data-field="shape.range" value="${esc(s.shape.range)}">`, t === "single" ? "0 = within reach" : "") : ""}
     </div>
@@ -156,7 +175,11 @@ function stepEffect(s, ctx) {
     <div class="hm-damage">
       ${s.damage.map((r, i) => `
         <div class="hm-dmg-row">
-          <input type="text" data-field="damage.${i}.formula" value="${esc(r.formula)}" placeholder="14d8">
+          <div class="hm-formula">
+            <input type="text" data-field="damage.${i}.formula" data-validate="formula" class="${formulaAverage(r.formula) === null ? "hm-invalid" : ""}" value="${esc(r.formula)}" placeholder="14d8">
+            <span class="hm-avg">${formulaAverage(r.formula) === null ? "invalid" : `avg ${Math.round(formulaAverage(r.formula))}`}</span>
+          </div>
+          <select class="hm-die" data-die-switch="${i}" title="Change die size, keeping the average">${[4, 6, 8, 10, 12].map((d) => opt(d, `d${d}`, dieOf(r.formula))).join("")}</select>
           <select data-field="damage.${i}.type">${(ctx.damageTypes || []).map((t) => opt(t, t, r.type)).join("")}</select>
           <label class="hm-mini"><input type="checkbox" data-type="bool" data-field="damage.${i}.persistent" ${r.persistent ? "checked" : ""}> persistent</label>
           <button type="button" class="hm-x" data-action="removeDamage" data-index="${i}" title="Remove"><i class="fa-solid fa-trash"></i></button>
@@ -264,11 +287,13 @@ export function renderWizard(s, ctx) {
     </div>
     <footer class="hm-footer">
       <button type="button" class="hm-btn hm-btn-quiet" data-action="back" ${step === 0 ? "disabled" : ""}><i class="fa-solid fa-arrow-left"></i> Back</button>
+      ${last ? "" : `<button type="button" class="hm-btn hm-btn-quiet" data-action="next">Next <i class="fa-solid fa-arrow-right"></i></button>`}
       <span class="hm-spacer"></span>
-      <button type="button" class="hm-btn hm-btn-quiet" data-action="saveLibrary"><i class="fa-solid fa-book-bookmark"></i> Save to library</button>
-      ${last
-        ? `<button type="button" class="hm-btn hm-btn-primary" data-action="create"><i class="fa-solid fa-feather-pointed"></i> ${ctx.editing ? "Update ability" : "Add to sheet"}</button>`
-        : `<button type="button" class="hm-btn hm-btn-primary" data-action="next">Next <i class="fa-solid fa-arrow-right"></i></button>`}
+      <button type="button" class="hm-btn hm-btn-quiet" data-action="saveLibrary" title="Save to library"><i class="fa-solid fa-book-bookmark"></i><span>Library</span></button>
+      <label class="hm-keep" title="Keep the wizard open after adding, to build variants">
+        <input type="checkbox" data-keep-open ${ctx.keepOpen ? "checked" : ""}> Keep open
+      </label>
+      <button type="button" class="hm-btn hm-btn-primary" data-action="create" title="Ctrl/Cmd + Enter"><i class="fa-solid fa-feather-pointed"></i> ${ctx.editing ? "Update ability" : "Add to sheet"}</button>
     </footer>
   </div>`;
 }

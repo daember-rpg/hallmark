@@ -1,4 +1,4 @@
-import { MODULE_ID, SETTING_LIBRARY } from "./constants.js";
+import { MODULE_ID, SETTING_LIBRARY, SETTING_KEEP_OPEN } from "./constants.js";
 import { HallmarkWizard, openHallmark } from "./wizard.js";
 
 const ICON = "fa-solid fa-wand-sparkles";
@@ -8,6 +8,9 @@ const isNPC = (actor) => actor?.type === "npc";
 Hooks.once("init", () => {
   game.settings.register(MODULE_ID, SETTING_LIBRARY, {
     scope: "world", config: false, type: Object, default: { entries: [] }
+  });
+  game.settings.register(MODULE_ID, SETTING_KEEP_OPEN, {
+    scope: "client", config: false, type: Boolean, default: false
   });
   const mod = game.modules.get(MODULE_ID);
   if (mod) mod.api = { open: openHallmark, HallmarkWizard };

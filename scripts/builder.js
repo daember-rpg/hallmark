@@ -27,10 +27,10 @@ export const CONDITIONS = [
 
 export const DURATIONS = [
   { value: "", label: "No duration" },
-  { value: "1r", label: "for 1 round" },
-  { value: "next", label: "until the end of its next turn" },
-  { value: "1m", label: "for 1 minute" },
-  { value: "enc", label: "until the end of the encounter" }
+  { value: "1r", label: "1 round" },
+  { value: "next", label: "Next turn" },
+  { value: "1m", label: "1 minute" },
+  { value: "enc", label: "Encounter" }
 ];
 
 export const FREQ_PER = [
@@ -76,6 +76,7 @@ const emptyDegrees = () => ({
 export function defaultState({ subject = "The creature" } = {}) {
   return {
     version: 1,
+    preset: "",
     name: "New Ability",
     subject,
     img: "",
@@ -309,7 +310,8 @@ function checkTag(s) {
 
 function conditionsText(conds, resolve) {
   return joinAnd((conds || []).map((c) => {
-    const label = c.value ? `${c.name} ${c.value}` : c.name;
+    const valued = CONDITIONS.find((x) => x.name === c.name)?.valued;
+    const label = valued ? `${c.name} ${Math.max(1, Number(c.value) || 1)}` : c.name;
     const dur = DUR_TEXT[c.duration] ? ` ${DUR_TEXT[c.duration]}` : "";
     return `${resolve(c.name, label)}${dur}`;
   }));
@@ -352,9 +354,7 @@ export function buildDescription(s, { resolveCondition = defaultResolve } = {}) 
   switch (s.shape.type) {
     case "line":
       if (s.movement.enabled) {
-        const dist = s.movement.distance === "speed" ? "its Speed"
-          : s.movement.distance === "double" ? "twice its Speed"
-          : `${Number(s.movement.feet) || 30} feet`;
+        const dist = `${Number(s.shape.size) || 30} feet`;
         mech = `${subj} ${MOVE_VERB[s.movement.kind] ?? "Strides"} up to ${dist} in a straight line. Each creature in its path (${tmpl}) ${clause}`;
       } else mech = `Each creature in a ${tmpl} ${clause}`;
       break;
@@ -503,4 +503,78 @@ export function mockEnrich(html) {
     .replace(/@UUID\[[^\]]+\]\{([^}]+)\}/g, (_m, l) => `<a class="hm-inline">${l}</a>`)
     .replace(/\[\[\/gmr [^\]]*\]\]\{([^}]+)\}/g, (_m, l) =>
       `<a class="hm-inline hm-inline-roll"><i class="fa-solid fa-dice"></i>${l}</a>`);
+}
+
+// ---------- ideas for degree-of-success effects ----------
+// Patterns taken from how official PF2e creatures pair saves, damage types and conditions.
+const C = (name, value = null, duration = "") => ({ kind: "cond", name, value, duration });
+const N = (note, label) => ({ kind: "note", note, label });
+
+const SAVE_IDEAS = {
+  reflex: { f: [C("Off-Guard", null, "next")], cf: [C("Prone")] },
+  fortitude: { f: [C("Sickened", 1)], cf: [C("Slowed", 1, "1r")] },
+  will: { s: [C("Frightened", 1)], f: [C("Frightened", 2)], cf: [C("Stunned", 1)] }
+};
+
+const DAMAGE_IDEAS = {
+  cold: { f: [N("Its Speeds take a –10-foot status penalty for 1 round.", "–10 ft Speed")], cf: [C("Slowed", 1, "1r")] },
+  fire: { f: [N("It takes 2d6 persistent fire damage.", "Persistent fire")] },
+  acid: { f: [N("It takes 2d6 persistent acid damage.", "Persistent acid")] },
+  electricity: { cf: [C("Stunned", 1)] },
+  sonic: { f: [C("Deafened", null, "1m")] },
+  mental: { f: [C("Stupefied", 1, "1m")], cf: [C("Confused", null, "1r")] },
+  poison: { f: [C("Enfeebled", 1, "1m")], cf: [C("Sickened", 2)] },
+  void: { f: [C("Drained", 1)], cf: [C("Drained", 2)] },
+  vitality: { cf: [C("Enfeebled", 1, "1m")] },
+  spirit: { cf: [C("Stupefied", 1, "1m")] },
+  bludgeoning: { f: [C("Prone")], cf: [N("It is also pushed 10 feet away.", "Pushed 10 ft")] },
+  force: { f: [N("It is pushed 5 feet away.", "Pushed 5 ft")], cf: [N("It is pushed 10 feet away and lands Prone.", "Pushed 10 ft + Prone")] },
+  slashing: { cf: [N("It takes 1d6 persistent bleed damage.", "Persistent bleed")] },
+  piercing: { cf: [N("It takes 1d6 persistent bleed damage.", "Persistent bleed")] }
+};
+
+const SHAPE_IDEAS = {
+  line: { f: [C("Prone")] },
+  emanation: { f: [N("It is pushed 10 feet away from the creature.", "Pushed outward")] }
+};
+
+export const INCAPACITATING = ["Stunned", "Paralyzed", "Unconscious", "Confused", "Fleeing"];
+
+export function degreeIdeas(s) {
+  const out = { cs: [], s: [], f: [], cf: [] };
+  if (s.save.type === "none") return out;
+  const firstType = validDamage(s)[0]?.type;
+  const sources = [
+    s.movement.enabled ? SHAPE_IDEAS.line : null,
+    DAMAGE_IDEAS[firstType],
+    SAVE_IDEAS[s.save.type],
+    s.shape.type === "emanation" ? SHAPE_IDEAS.emanation : null
+  ].filter(Boolean);
+  for (const src of sources) for (const k of Object.keys(out)) for (const idea of src[k] || []) {
+    const key = idea.kind === "cond" ? `c:${idea.name}` : `n:${idea.note}`;
+    const taken = idea.kind === "cond"
+      ? s.degrees[k].conditions.some((c) => c.name === idea.name)
+      : s.degrees[k].note?.includes(idea.note);
+    if (!taken && !out[k].some((x) => x.key === key) && out[k].length < 3) out[k].push({ ...idea, key });
+  }
+  return out;
+}
+
+export function ideaLabel(idea) {
+  if (idea.kind === "note") return idea.label;
+  const dur = { "1r": "1 round", next: "next turn", "1m": "1 minute", enc: "encounter" }[idea.duration];
+  return `${idea.name}${idea.value ? ` ${idea.value}` : ""}${dur ? ` · ${dur}` : ""}`;
+}
+
+// Short design tips shown above the degree boxes.
+export function degreeTips(s) {
+  const tips = [];
+  if (s.save.type === "none") return tips;
+  if (s.save.basic) tips.push("With a basic save, extra effects usually go only on Failure and Critical Failure.");
+  else tips.push("Keep Critical Success clean — rewarding a great roll matters. Build up from Success to Critical Failure.");
+  const all = DEGREES.flatMap(({ key }) => s.degrees[key].conditions.map((c) => c.name));
+  if (all.some((n) => INCAPACITATING.includes(n)) && !s.traits.includes("incapacitation"))
+    tips.push("Stunned, Paralyzed, Confused and similar can take a hero out of the fight — consider the incapacitation trait.");
+  if (all.length > 3) tips.push("Many conditions slow the table down. One strong rider per degree is usually enough.");
+  return tips;
 }

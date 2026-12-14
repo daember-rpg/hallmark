@@ -1,5 +1,5 @@
 // Pure state mutations shared by the Foundry app and the standalone preview.
-import { PRESETS, setPath, suggestDamage, suggestDC } from "./builder.js";
+import { PRESETS, CONDITIONS, setPath, suggestDamage, suggestDC, degreeIdeas } from "./builder.js";
 
 // Returns true when the action was handled (caller should re-render).
 export function applyAction(state, action, el, { level }) {
@@ -9,6 +9,7 @@ export function applyAction(state, action, el, { level }) {
       const p = PRESETS[d.preset];
       if (!p) return false;
       p.apply(state);
+      state.preset = d.preset;
       if (state.save.type !== "none") state.save.dc = suggestDC(level);
       if (state.damage.length) state.damage[0].formula = suggestDamage(state, level);
       const t = state.damage[0]?.type;
@@ -45,14 +46,12 @@ export function applyAction(state, action, el, { level }) {
     case "suggestDC":
       state.save.dc = suggestDC(level);
       return true;
-    case "addCondition": {
-      const box = el.closest(".hm-degree");
-      const name = box?.querySelector("[data-cond-name]")?.value;
-      if (!name) return false;
-      const raw = box.querySelector("[data-cond-value]")?.value;
-      const value = raw ? Math.max(1, Number(raw)) : null;
-      const duration = box.querySelector("[data-cond-duration]")?.value ?? "";
-      state.degrees[d.degree].conditions.push({ name, value, duration });
+    case "addIdea": {
+      const idea = degreeIdeas(state)[d.degree]?.find((x) => x.key === d.key);
+      if (!idea) return false;
+      const deg = state.degrees[d.degree];
+      if (idea.kind === "cond") deg.conditions.push({ name: idea.name, value: idea.value, duration: idea.duration });
+      else deg.note = [deg.note?.trim(), idea.note].filter(Boolean).join(" ");
       return true;
     }
     case "removeCondition":
@@ -71,4 +70,16 @@ export function readInput(el) {
 
 export function applyInput(state, el) {
   setPath(state, el.dataset.field, readInput(el));
+}
+
+// Picking a condition in a degree's "Add condition" menu adds it right away.
+export function addConditionFromSelect(state, el) {
+  const name = el.value;
+  const deg = state.degrees[el.dataset.condAdd];
+  if (!name || !deg) return false;
+  if (!deg.conditions.some((c) => c.name === name)) {
+    const valued = CONDITIONS.find((c) => c.name === name)?.valued;
+    deg.conditions.push({ name, value: valued ? 1 : null, duration: "" });
+  }
+  return true;
 }

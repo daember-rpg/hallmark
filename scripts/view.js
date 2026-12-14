@@ -1,7 +1,7 @@
 // Wizard markup. Pure string rendering, shared by the Foundry app and the standalone preview.
 import {
   ACTION_COSTS, SHAPES, PRESETS, FREQ_PER, CONDITIONS, DURATIONS, DEGREES,
-  esc, rateDamage, rateDC, suggestedTraits, defaultImg, isArea
+  esc, rateDamage, rateDC, suggestedTraits, defaultImg, degreeIdeas, ideaLabel, degreeTips
 } from "./builder.js";
 
 export const STEPS = [
@@ -34,7 +34,7 @@ function stepConcept(s, ctx) {
     <h2 class="hm-h">Start from</h2>
     <div class="hm-presets">
       ${Object.entries(PRESETS).map(([k, p]) => `
-        <button type="button" class="hm-preset" data-action="preset" data-preset="${k}">
+        <button type="button" class="hm-preset ${s.preset === k ? "active" : ""}" data-action="preset" data-preset="${k}">
           <i class="fa-solid ${p.icon}"></i><b>${p.label}</b><small>${p.hint}</small>
         </button>`).join("")}
     </div>
@@ -108,9 +108,7 @@ function stepShape(s) {
           <span><b>Charge</b> — the creature moves along the line and hits everything in its path</span>
         </label>
         ${s.movement.enabled ? `<div class="hm-row hm-row-tight">
-          ${field("Movement", `<select data-field="movement.kind">${[["stride", "Stride"], ["fly", "Fly"], ["burrow", "Burrow"], ["swim", "Swim"]].map(([v, l]) => opt(v, l, s.movement.kind)).join("")}</select>`)}
-          ${field("Distance", `<select data-field="movement.distance" data-rerender>${[["speed", "Its Speed"], ["double", "Twice its Speed"], ["feet", "Fixed distance"]].map(([v, l]) => opt(v, l, s.movement.distance)).join("")}</select>`)}
-          ${s.movement.distance === "feet" ? field("Feet", `<input type="number" step="5" min="5" data-type="number" data-field="movement.feet" value="${esc(s.movement.feet)}">`) : ""}
+          ${field("Movement", `<select data-field="movement.kind">${[["stride", "Stride"], ["fly", "Fly"], ["burrow", "Burrow"], ["swim", "Swim"]].map(([v, l]) => opt(v, l, s.movement.kind)).join("")}</select>`, "It moves the full length of the line.")}
         </div>` : ""}
       </div>` : ""}`;
 }
@@ -172,23 +170,28 @@ function stepEffect(s, ctx) {
 
     ${hasSave ? `
       <h2 class="hm-h">Extra effects by result</h2>
-      <p class="hm-hint">${s.save.basic ? "Optional conditions on top of the basic save damage." : "What happens on each degree of success."}</p>
+      ${degreeTips(s).length ? `<div class="hm-tips">${degreeTips(s).map((t) => `<p><i class="fa-solid fa-lightbulb"></i>${esc(t)}${t.includes("incapacitation") ? ` <button type="button" class="hm-linkbtn" data-action="addTrait" data-trait="incapacitation">Add it</button>` : ""}</p>`).join("")}</div>` : ""}
       <div class="hm-degrees">
         ${DEGREES.map(({ key, label }) => {
           const d = s.degrees[key];
+          const ideas = degreeIdeas(s)[key];
           return `
           <div class="hm-degree hm-degree-${key}">
             <div class="hm-degree-head">${label}</div>
-            <div class="hm-chips">
-              ${d.conditions.map((c, i) => `<span class="hm-chip hm-chip-cond">${esc(c.name)}${c.value ? ` ${c.value}` : ""}${c.duration ? ` <small>${esc(DURATIONS.find((x) => x.value === c.duration)?.label ?? "")}</small>` : ""}
-                <button type="button" data-action="removeCondition" data-degree="${key}" data-index="${i}"><i class="fa-solid fa-xmark"></i></button></span>`).join("")}
-            </div>
-            <div class="hm-cond-add">
-              <select data-cond-name>${opt("", "Condition…", "")}${CONDITIONS.map((c) => opt(c.name, c.name, "")).join("")}</select>
-              <input type="number" min="1" max="4" placeholder="Value" data-cond-value>
-              <select data-cond-duration>${DURATIONS.map((x) => opt(x.value, x.label, "")).join("")}</select>
-              <button type="button" class="hm-ghost" data-action="addCondition" data-degree="${key}"><i class="fa-solid fa-plus"></i></button>
-            </div>
+            ${d.conditions.map((c, i) => {
+              const valued = CONDITIONS.find((x) => x.name === c.name)?.valued;
+              const base = `degrees.${key}.conditions.${i}`;
+              return `
+              <div class="hm-cond">
+                <span class="hm-cond-name">${esc(c.name)}</span>
+                ${valued ? `<select class="hm-cond-val" data-type="number" data-field="${base}.value" title="Value">${[1, 2, 3, 4].map((n) => opt(n, n, c.value || 1)).join("")}</select>` : ""}
+                <select class="hm-cond-dur" data-field="${base}.duration" title="Duration">${DURATIONS.map((x) => opt(x.value, x.label, c.duration)).join("")}</select>
+                <button type="button" class="hm-x" data-action="removeCondition" data-degree="${key}" data-index="${i}" title="Remove"><i class="fa-solid fa-xmark"></i></button>
+              </div>`;
+            }).join("")}
+            <select class="hm-cond-add" data-cond-add="${key}">${opt("", "+ Add condition", "")}${CONDITIONS.filter((c) => !d.conditions.some((x) => x.name === c.name)).map((c) => opt(c.name, c.name, "")).join("")}</select>
+            ${ideas.length ? `<div class="hm-ideas"><span>Ideas</span>${ideas.map((i) =>
+              `<button type="button" data-action="addIdea" data-degree="${key}" data-key="${esc(i.key)}">+ ${esc(ideaLabel(i))}</button>`).join("")}</div>` : ""}
             <input type="text" data-field="degrees.${key}.note" value="${esc(d.note)}" placeholder="Other effect (optional)">
           </div>`;
         }).join("")}
@@ -236,13 +239,11 @@ export function renderSide(s, ctx) {
       </header>
       <div class="hm-card-body" data-preview>${ctx.preview || ""}</div>
     </article>
-    <div class="hm-ratings">
+    ${dmgR || dcR ? `<div class="hm-ratings">` : `<div class="hm-ratings" hidden>`}
       ${dmgR ? `<div><span>Damage</span>${badge(dmgR)}</div>` : ""}
       ${dcR ? `<div><span>DC</span>${badge(dcR)}</div>` : ""}
-      ${isArea(s) ? `<div><span>Use</span><span class="hm-muted">${s.frequency.mode === "none" ? "At will" : "Limited"}</span></div>` : ""}
-      <div><span>Level</span><span class="hm-muted">${esc(ctx.level)}</span></div>
-    </div>
-    ${ctx.actorName ? `<div class="hm-target"><i class="fa-solid fa-dragon"></i> ${esc(ctx.actorName)}</div>` : ""}`;
+      ${dmgR || dcR ? `<div class="hm-ratings-foot">Balanced for level ${esc(ctx.level)}</div>` : ""}
+    </div>`;
 }
 
 export function renderWizard(s, ctx) {

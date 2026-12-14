@@ -3,7 +3,7 @@ import {
   defaultState, buildDescription, buildItemData, mockEnrich, DAMAGE_TYPES, TRAIT_FALLBACK, esc
 } from "./builder.js";
 import { renderWizard, renderSide, STEPS } from "./view.js";
-import { applyAction, applyInput } from "./controller.js";
+import { applyAction, applyInput, addConditionFromSelect } from "./controller.js";
 import { Library } from "./library.js";
 
 const { ApplicationV2 } = foundry.applications.api;
@@ -26,8 +26,7 @@ function actorLevel(actor) {
 }
 
 function defaultSubject(actor) {
-  const n = actor?.name?.trim();
-  return n ? `The ${n.charAt(0).toLowerCase()}${n.slice(1)}` : "The creature";
+  return actor?.name?.trim() || "The creature";
 }
 
 export class HallmarkWizard extends ApplicationV2 {
@@ -56,7 +55,7 @@ export class HallmarkWizard extends ApplicationV2 {
       removeDamage: HallmarkWizard._onStateAction,
       suggestDamage: HallmarkWizard._onStateAction,
       suggestDC: HallmarkWizard._onStateAction,
-      addCondition: HallmarkWizard._onStateAction,
+      addIdea: HallmarkWizard._onStateAction,
       removeCondition: HallmarkWizard._onStateAction
     }
   };
@@ -147,6 +146,10 @@ export class HallmarkWizard extends ApplicationV2 {
     }
     if (el.matches?.("[data-trait-input]")) {
       if (committed) this._addTraitFromInput(el);
+      return;
+    }
+    if (el.matches?.("[data-cond-add]")) {
+      if (committed && addConditionFromSelect(this.ability, el)) this.render();
       return;
     }
     if (!el.dataset?.field) return;

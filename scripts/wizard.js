@@ -70,11 +70,11 @@ export class HallmarkWizard extends ApplicationV2 {
     this.level = actorLevel(actor);
     this.preview = "";
     const saved = item?.flags?.[MODULE_ID]?.state;
-    this.state = saved
+    this.ability = saved
       ? foundry.utils.mergeObject(defaultState(), foundry.utils.deepClone(saved), { inplace: false })
       : defaultState({ subject: defaultSubject(actor) });
     if (saved) this.step = STEPS.length - 1;
-    if (!saved) applyAction(this.state, "preset", { dataset: { preset: "breath" } }, { level: this.level });
+    if (!saved) applyAction(this.ability, "preset", { dataset: { preset: "breath" } }, { level: this.level });
     this.condIndex = [];
     loadConditionIndex().then((i) => { this.condIndex = i; });
   }
@@ -98,7 +98,7 @@ export class HallmarkWizard extends ApplicationV2 {
       damageTypes,
       traitOptions,
       preview: this.preview,
-      generated: buildDescription({ ...this.state, override: { enabled: false } }, { resolveCondition: this._resolve })
+      generated: buildDescription({ ...this.ability, override: { enabled: false } }, { resolveCondition: this._resolve })
     };
   }
 
@@ -108,7 +108,7 @@ export class HallmarkWizard extends ApplicationV2 {
   };
 
   async _renderHTML() {
-    return renderWizard(this.state, this._ctx());
+    return renderWizard(this.ability, this._ctx());
   }
 
   _replaceHTML(result, content) {
@@ -150,7 +150,7 @@ export class HallmarkWizard extends ApplicationV2 {
       return;
     }
     if (!el.dataset?.field) return;
-    applyInput(this.state, el);
+    applyInput(this.ability, el);
     if (committed && el.dataset.rerender !== undefined) return this.render();
     if (committed && el.tagName === "SELECT") return this.render();
     this._refreshSide();
@@ -159,14 +159,14 @@ export class HallmarkWizard extends ApplicationV2 {
   _addTraitFromInput(input) {
     const v = input.value.trim().toLowerCase();
     if (!v) return;
-    if (!this.state.traits.includes(v)) this.state.traits.push(v);
+    if (!this.ability.traits.includes(v)) this.ability.traits.push(v);
     this.render();
   }
 
   _refreshSide() {
     const aside = this.element?.querySelector(".hm-side");
     if (!aside) return;
-    aside.innerHTML = renderSide(this.state, this._ctx());
+    aside.innerHTML = renderSide(this.ability, this._ctx());
     clearTimeout(this._enrichTimer);
     this._enrichTimer = setTimeout(() => this._enrichPreview(), 180);
   }
@@ -174,7 +174,7 @@ export class HallmarkWizard extends ApplicationV2 {
   async _enrichPreview() {
     const body = this.element?.querySelector("[data-preview]");
     if (!body) return;
-    const raw = buildDescription(this.state, { resolveCondition: this._resolve });
+    const raw = buildDescription(this.ability, { resolveCondition: this._resolve });
     let html;
     try {
       html = await TE().enrichHTML(raw, { rollData: this.actor?.getRollData?.(), relativeTo: this.actor });
@@ -189,7 +189,7 @@ export class HallmarkWizard extends ApplicationV2 {
 
   // ---------- actions ----------
   static _onStateAction(event, target) {
-    if (applyAction(this.state, target.dataset.action, target, { level: this.level })) this.render();
+    if (applyAction(this.ability, target.dataset.action, target, { level: this.level })) this.render();
   }
 
   static _onGoStep(event, target) {
@@ -214,23 +214,23 @@ export class HallmarkWizard extends ApplicationV2 {
     const Picker = FP();
     new Picker({
       type: "image",
-      current: this.state.img || "",
-      callback: (path) => { this.state.img = path; this.render(); }
+      current: this.ability.img || "",
+      callback: (path) => { this.ability.img = path; this.render(); }
     }).render({ force: true });
   }
 
   static async _onSaveLibrary() {
-    const { replaced } = await Library.save(this.state);
-    ui.notifications.info(`Hallmark: "${this.state.name}" ${replaced ? "updated in" : "saved to"} your library.`);
+    const { replaced } = await Library.save(this.ability);
+    ui.notifications.info(`Hallmark: "${this.ability.name}" ${replaced ? "updated in" : "saved to"} your library.`);
     this.render();
   }
 
   static _onLoadLibrary(event, target) {
     const entry = Library.get(target.dataset.id);
     if (!entry) return;
-    const subject = this.state.subject;
-    this.state = foundry.utils.mergeObject(defaultState(), entry.state, { inplace: false });
-    this.state.subject = subject;
+    const subject = this.ability.subject;
+    this.ability = foundry.utils.mergeObject(defaultState(), entry.state, { inplace: false });
+    this.ability.subject = subject;
     this.render();
   }
 
@@ -242,10 +242,10 @@ export class HallmarkWizard extends ApplicationV2 {
   static async _onCreate() {
     if (!this.actor) return ui.notifications.warn("Hallmark: no creature selected.");
     await loadConditionIndex().then((i) => { this.condIndex = i; });
-    const description = buildDescription(this.state, { resolveCondition: this._resolve });
+    const description = buildDescription(this.ability, { resolveCondition: this._resolve });
     const validTraits = Object.keys(CONFIG.PF2E?.actionTraits ?? {});
-    const dropped = this.state.traits.filter((t) => validTraits.length && !validTraits.includes(t));
-    const data = buildItemData(this.state, {
+    const dropped = this.ability.traits.filter((t) => validTraits.length && !validTraits.includes(t));
+    const data = buildItemData(this.ability, {
       description, moduleId: MODULE_ID, validTraits: validTraits.length ? validTraits : null
     });
     try {

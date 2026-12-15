@@ -77,6 +77,17 @@ export function readInput(el) {
   return el.value;
 }
 
+// PF2e measures areas on 5-foot squares: 9 ft is really 10 ft on the map.
+export function snapFeet(el) {
+  if (el.dataset.snap === undefined || el.value === "") return false;
+  const raw = Number(el.value);
+  const min = Number(el.min) || 0;
+  const snapped = Math.max(min, Math.round(raw / 5) * 5);
+  if (snapped === raw) return false;
+  el.value = snapped;
+  return true;
+}
+
 export function applyInput(state, el) {
   const path = el.dataset.field;
   const value = readInput(el);

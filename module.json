@@ -2,7 +2,7 @@
   "id": "hallmark",
   "title": "Hallmark — NPC Ability Builder",
   "description": "A guided wizard for building unique Pathfinder 2e NPC and boss abilities — area, damage, saves and conditions — with level-based balance hints, a live preview and a reusable ability library.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "authors": [{ "name": "Fernando Melo (Hello Melo Design)" }],
   "compatibility": { "minimum": "13", "verified": "14" },
   "relationships": {

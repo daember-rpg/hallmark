@@ -82,6 +82,8 @@ export const AURA_COLORS = {
   void: "#7a5aa8", vitality: "#ffe38a", spirit: "#9ad7ff", mental: "#ff8fd1", sonic: "#e0e0e0", force: "#a3b8ff"
 };
 
+export const ft5 = (v, min = 5) => Math.max(min, Math.round((Number(v) || 0) / 5) * 5);
+
 export const isPassive = (s) => s.actionCost === "passive";
 
 const emptyDegrees = () => ({
@@ -338,7 +340,7 @@ function damageTag(s) {
 
 function templateTag(s) {
   const { type, size, width } = s.shape;
-  const dist = Number(size) || 5;
+  const dist = ft5(size);
   if (type === "line") return `@Template[type:line|distance:${dist}${Number(width) > 5 ? `|width:${Number(width)}` : ""}]`;
   if (["cone", "burst", "emanation"].includes(type)) return `@Template[type:${type}|distance:${dist}]`;
   return "";
@@ -396,7 +398,7 @@ export function buildDescription(s, { resolveCondition = defaultResolve } = {}) 
   switch (s.shape.type) {
     case "aura": {
       const a = s.aura || {};
-      auraHead = `<p>${Number(a.radius) || 10} feet.</p>`;
+      auraHead = `<p>${ft5(a.radius || 10)} feet.</p>`;
       const who = AURA_AFFECTS.find((x) => x.value === a.affects)?.one ?? "A creature";
       const when = AURA_TIMINGS.find((x) => x.value === a.timing);
       mech = when?.text ? `${who} that ${when.text} ${clause}` : `${who} within the aura ${clause}`;
@@ -497,7 +499,7 @@ export function auraRules(s) {
   return [{
     key: "Aura",
     slug,
-    radius: Number(s.aura.radius) || 10,
+    radius: ft5(s.aura.radius || 10),
     appearance: { border: { color, alpha: 0.75 }, highlight: { color, alpha: 0.12 } }
   }];
 }

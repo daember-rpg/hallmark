@@ -19,7 +19,7 @@ const composeDiceView = ({ n, d, bonus }) => `${n}d${d}${bonus ? (bonus > 0 ? `+
 
 const squares = (ft) => {
   const n = Math.round((Number(ft) || 0) / 5);
-  return n ? `${n} square${n === 1 ? "" : "s"}` : "";
+  return n ? `${n} square${n === 1 ? "" : "s"} · PF2e areas use 5-foot steps` : "";
 };
 
 const field = (label, inner, hint = "") => `
@@ -123,7 +123,7 @@ function stepShapePassive(s) {
     </div>
     ${t === "aura" ? `
       <div class="hm-row">
-        ${field("Radius (ft)", `<input type="number" step="5" min="5" data-type="number" data-rerender data-field="aura.radius" value="${esc(a.radius)}">`, squares(a.radius))}
+        ${field("Radius (ft)", `<input type="number" step="5" min="5" data-type="number" data-rerender data-snap data-field="aura.radius" value="${esc(a.radius)}">`, squares(a.radius))}
         ${field("Affects", `<select data-field="aura.affects">${AURA_AFFECTS.map((x) => opt(x.value, x.label, a.affects)).join("")}</select>`)}
       </div>
       <div class="hm-row hm-row-tight">
@@ -151,9 +151,9 @@ function stepShape(s) {
         </button>`).join("")}
     </div>
     <div class="hm-row">
-      ${sizeLabel ? field(sizeLabel, `<input type="number" step="5" min="5" data-type="number" data-rerender data-field="shape.size" value="${esc(s.shape.size)}">`, squares(s.shape.size)) : ""}
-      ${t === "line" ? field("Width (ft)", `<input type="number" step="5" min="5" data-type="number" data-field="shape.width" value="${esc(s.shape.width)}">`) : ""}
-      ${["burst", "single"].includes(t) ? field("Range (ft)", `<input type="number" step="5" min="0" data-type="number" data-field="shape.range" value="${esc(s.shape.range)}">`, t === "single" ? "0 = within reach" : "") : ""}
+      ${sizeLabel ? field(sizeLabel, `<input type="number" step="5" min="5" data-type="number" data-rerender data-snap data-field="shape.size" value="${esc(s.shape.size)}">`, squares(s.shape.size)) : ""}
+      ${t === "line" ? field("Width (ft)", `<input type="number" step="5" min="5" data-type="number" data-snap data-field="shape.width" value="${esc(s.shape.width)}">`) : ""}
+      ${["burst", "single"].includes(t) ? field("Range (ft)", `<input type="number" step="5" min="0" data-type="number" data-snap data-field="shape.range" value="${esc(s.shape.range)}">`, t === "single" ? "0 = within reach" : "") : ""}
     </div>
 
     ${t === "line" ? `

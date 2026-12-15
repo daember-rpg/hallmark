@@ -3,7 +3,7 @@ import {
   defaultState, buildDescription, buildItemData, mockEnrich, DAMAGE_TYPES, TRAIT_FALLBACK, esc
 } from "./builder.js";
 import { renderWizard, renderSide, STEPS } from "./view.js";
-import { applyAction, applyInput, addConditionFromSelect, setDicePart } from "./controller.js";
+import { applyAction, applyInput, addConditionFromSelect, setDicePart, snapFeet } from "./controller.js";
 import { Library } from "./library.js";
 
 const { ApplicationV2 } = foundry.applications.api;
@@ -184,6 +184,7 @@ export class HallmarkWizard extends ApplicationV2 {
       return;
     }
     if (!el.dataset?.field) return;
+    if (committed && snapFeet(el)) ui.notifications.info(`Hallmark: PF2e areas use 5-foot squares — rounded to ${el.value} feet.`);
     applyInput(this.ability, el);
     if (committed && el.dataset.rerender !== undefined) return this.render();
     if (committed && el.tagName === "SELECT") return this.render();

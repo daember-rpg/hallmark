@@ -1,7 +1,7 @@
 // Wizard markup. Pure string rendering, shared by the Foundry app and the standalone preview.
 import {
   ACTION_COSTS, SHAPES, PRESETS, FREQ_PER, CONDITIONS, DURATIONS, DEGREES,
-  esc, rateDamage, rateDC, suggestedTraits, defaultImg, degreeIdeas, ideaLabel, degreeTips, formulaAverage, dieOf
+  esc, rateDamage, rateDC, suggestedTraits, defaultImg, degreeIdeas, ideaLabel, degreeTips, formulaAverage, parseDice
 } from "./builder.js";
 
 export const STEPS = [
@@ -13,6 +13,8 @@ export const STEPS = [
 
 const opt = (value, label, current) =>
   `<option value="${esc(value)}"${String(value) === String(current) ? " selected" : ""}>${esc(label)}</option>`;
+
+const composeDiceView = ({ n, d, bonus }) => `${n}d${d}${bonus ? (bonus > 0 ? `+${bonus}` : bonus) : ""}`;
 
 const squares = (ft) => {
   const n = Math.round((Number(ft) || 0) / 5);
@@ -175,11 +177,15 @@ function stepEffect(s, ctx) {
     <div class="hm-damage">
       ${s.damage.map((r, i) => `
         <div class="hm-dmg-row">
-          <div class="hm-formula">
-            <input type="text" data-field="damage.${i}.formula" data-validate="formula" class="${formulaAverage(r.formula) === null ? "hm-invalid" : ""}" value="${esc(r.formula)}" placeholder="14d8">
-            <span class="hm-avg">${formulaAverage(r.formula) === null ? "invalid" : `avg ${Math.round(formulaAverage(r.formula))}`}</span>
-          </div>
-          <select class="hm-die" data-die-switch="${i}" title="Change die size, keeping the average">${[4, 6, 8, 10, 12].map((d) => opt(d, `d${d}`, dieOf(r.formula))).join("")}</select>
+          ${(() => {
+            const p = parseDice(r.formula) ?? { n: 1, d: 6, bonus: 0 };
+            return `<div class="hm-dice">
+              <input type="number" min="1" class="hm-dice-n" data-dmg="${i}" data-part="n" value="${p.n}" title="Number of dice">
+              <select class="hm-die" data-dmg="${i}" data-part="d" data-value="${p.d}" title="Die size">${[4, 6, 8, 10, 12].map((d) => opt(d, `d${d}`, p.d)).join("")}</select>
+              <input type="number" class="hm-dice-b" data-dmg="${i}" data-part="b" value="${p.bonus || ""}" placeholder="+0" title="Flat bonus (optional)">
+              <span class="hm-avg">avg ${Math.round(formulaAverage(composeDiceView(p)))}</span>
+            </div>`;
+          })()}
           <select data-field="damage.${i}.type">${(ctx.damageTypes || []).map((t) => opt(t, t, r.type)).join("")}</select>
           <label class="hm-mini"><input type="checkbox" data-type="bool" data-field="damage.${i}.persistent" ${r.persistent ? "checked" : ""}> persistent</label>
           <button type="button" class="hm-x" data-action="removeDamage" data-index="${i}" title="Remove"><i class="fa-solid fa-trash"></i></button>

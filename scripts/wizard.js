@@ -3,7 +3,7 @@ import {
   defaultState, buildDescription, buildItemData, mockEnrich, DAMAGE_TYPES, TRAIT_FALLBACK, esc
 } from "./builder.js";
 import { renderWizard, renderSide, STEPS } from "./view.js";
-import { applyAction, applyInput, addConditionFromSelect, switchDie, validateFormula } from "./controller.js";
+import { applyAction, applyInput, addConditionFromSelect, setDicePart } from "./controller.js";
 import { Library } from "./library.js";
 
 const { ApplicationV2 } = foundry.applications.api;
@@ -150,6 +150,7 @@ export class HallmarkWizard extends ApplicationV2 {
 
   async _onRender(context, options) {
     await super._onRender?.(context, options);
+    for (const sel of this.element.querySelectorAll("select[data-value]")) sel.value = sel.dataset.value;
     this._enrichPreview();
   }
 
@@ -173,11 +174,11 @@ export class HallmarkWizard extends ApplicationV2 {
       if (committed) game.settings.set(MODULE_ID, SETTING_KEEP_OPEN, el.checked);
       return;
     }
-    if (el.matches?.("[data-die-switch]")) {
-      if (committed && switchDie(this.ability, el)) this.render();
-      return;
+    if (el.matches?.("[data-dmg]")) {
+      if (!setDicePart(this.ability, el)) return;
+      if (committed && el.tagName === "SELECT") return this.render();
+      return this._refreshSide();
     }
-    if (el.matches?.("[data-validate='formula']")) validateFormula(el);
     if (el.matches?.("[data-cond-add]")) {
       if (committed && addConditionFromSelect(this.ability, el)) this.render();
       return;

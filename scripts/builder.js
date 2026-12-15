@@ -629,3 +629,13 @@ export function rebaseFormula(formula, die) {
 }
 
 export const dieOf = (formula) => Number(String(formula ?? "").match(/d(\d+)/i)?.[1]) || null;
+
+// Simple "NdM+K" formulas, edited as three separate fields in the wizard.
+export function parseDice(formula) {
+  const m = String(formula ?? "").replace(/\s+/g, "").match(/^(\d+)d(\d+)([+-]\d+)?$/i);
+  return m ? { n: Number(m[1]), d: Number(m[2]), bonus: Number(m[3] ?? 0) } : null;
+}
+export function composeDice({ n, d, bonus }) {
+  const b = Number(bonus) || 0;
+  return `${Math.max(1, Number(n) || 1)}d${Number(d) || 6}${b ? (b > 0 ? `+${b}` : `${b}`) : ""}`;
+}

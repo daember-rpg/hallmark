@@ -1,5 +1,5 @@
 // Pure state mutations shared by the Foundry app and the standalone preview.
-import { PRESETS, CONDITIONS, setPath, getPath, suggestDamage, suggestDC, degreeIdeas, randomName, rebaseFormula, formulaAverage } from "./builder.js";
+import { PRESETS, CONDITIONS, setPath, getPath, suggestDamage, suggestDC, degreeIdeas, randomName, rebaseFormula, formulaAverage, parseDice, composeDice } from "./builder.js";
 
 // Returns true when the action was handled (caller should re-render).
 export function applyAction(state, action, el, { level }) {
@@ -84,20 +84,19 @@ export function applyInput(state, el) {
   setPath(state, path, value);
 }
 
-// Die-size switcher on a damage row: keeps the average.
-export function switchDie(state, el) {
-  const row = state.damage[Number(el.dataset.dieSwitch)];
-  if (!row || !el.value) return false;
-  row.formula = rebaseFormula(row.formula, Number(el.value));
+// Dice count / die size / bonus fields of a damage row.
+export function setDicePart(state, el) {
+  const row = state.damage[Number(el.dataset.dmg)];
+  if (!row) return false;
+  const p = parseDice(row.formula) ?? { n: 1, d: 6, bonus: 0 };
+  const v = el.value === "" ? 0 : Number(el.value);
+  if (el.dataset.part === "n") p.n = Math.max(1, v || 1);
+  else if (el.dataset.part === "d") p.d = v || 6;
+  else p.bonus = v || 0;
+  row.formula = composeDice(p);
+  const avg = el.closest(".hm-dmg-row")?.querySelector(".hm-avg");
+  if (avg) avg.textContent = `avg ${Math.round(formulaAverage(row.formula))}`;
   return true;
-}
-
-// Live feedback on a damage formula without re-rendering.
-export function validateFormula(el) {
-  const avg = formulaAverage(el.value);
-  el.classList.toggle("hm-invalid", avg === null && el.value.trim() !== "");
-  const out = el.closest(".hm-dmg-row")?.querySelector(".hm-avg");
-  if (out) out.textContent = avg === null ? "invalid" : `avg ${Math.round(avg)}`;
 }
 
 // Picking a condition in a degree's "Add condition" menu adds it right away.

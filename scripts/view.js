@@ -1,5 +1,6 @@
 // Wizard markup. Pure string rendering, shared by the Foundry app and the standalone preview.
 import {
+  AURA_TIMINGS, AURA_AFFECTS,
   ACTION_COSTS, SHAPES, PRESETS, FREQ_PER, CONDITIONS, DURATIONS, DEGREES,
   esc, rateDamage, rateDC, suggestedTraits, defaultImg, degreeIdeas, ideaLabel, degreeTips, formulaAverage, parseDice
 } from "./builder.js";
@@ -81,13 +82,14 @@ function stepConcept(s, ctx) {
     ${seg("setCost", ACTION_COSTS, s.actionCost)}
     ${["reaction", "free"].includes(s.actionCost) ? field("Trigger", `<input type="text" data-field="trigger" value="${esc(s.trigger)}" placeholder="A creature moves adjacent to it">`) : ""}
 
+    ${s.actionCost === "passive" ? `<p class="hm-hint hm-passive-note"><i class="fa-solid fa-infinity"></i><span>Passive — always active, no frequency. Pick <b>Aura</b> or <b>Always on</b> in the next step.</span></p>` : `
     <h2 class="hm-h">Frequency</h2>
     ${seg("setFreq", [{ value: "none", label: "At will" }, { value: "recharge", label: "Recharge" }, { value: "per", label: "Limited" }], freq.mode)}
     ${freq.mode === "recharge" ? `<div class="hm-row hm-row-tight">${field("Can't use again for", `<input type="text" data-field="frequency.recharge" value="${esc(freq.recharge)}" placeholder="1d4">`, "rounds — rolled privately when used")}</div>` : ""}
     ${freq.mode === "per" ? `<div class="hm-row hm-row-tight">
         ${field("Uses", `<input type="number" min="1" data-type="number" data-field="frequency.max" value="${esc(freq.max)}">`)}
         ${field("Per", `<select data-field="frequency.per">${FREQ_PER.map((p) => opt(p.value, p.label, freq.per)).join("")}</select>`)}
-      </div>` : ""}
+      </div>` : ""}`}
 
     <h2 class="hm-h">Traits</h2>
     <div class="hm-chips">
@@ -104,7 +106,40 @@ function stepConcept(s, ctx) {
     </details>`;
 }
 
+function stepShapePassive(s) {
+  const t = s.shape.type;
+  const a = s.aura;
+  const cards = [
+    { value: "aura", label: "Aura", hint: "Affects creatures around it" },
+    { value: "none", label: "Always on", hint: "A trait of the creature, no area" }
+  ];
+  return `
+    <h2 class="hm-h">Passive type</h2>
+    <div class="hm-shapes hm-shapes-2">
+      ${cards.map((c) => `
+        <button type="button" class="hm-shape ${c.value === t ? "active" : ""}" data-action="setShape" data-value="${c.value}">
+          ${shapeIcon(c.value === "aura" ? "emanation" : "none")}<span>${c.label}</span><small>${c.hint}</small>
+        </button>`).join("")}
+    </div>
+    ${t === "aura" ? `
+      <div class="hm-row">
+        ${field("Radius (ft)", `<input type="number" step="5" min="5" data-type="number" data-rerender data-field="aura.radius" value="${esc(a.radius)}">`, squares(a.radius))}
+        ${field("Affects", `<select data-field="aura.affects">${AURA_AFFECTS.map((x) => opt(x.value, x.label, a.affects)).join("")}</select>`)}
+      </div>
+      <div class="hm-row hm-row-tight">
+        ${field("Triggers when a creature…", `<select data-field="aura.timing">${AURA_TIMINGS.map((x) => opt(x.value, x.label, a.timing)).join("")}</select>`, a.timing === "within" ? "Good for penalties and conditions that last while inside." : "Most damaging auras use “starts its turn”.")}
+      </div>
+      <div class="hm-card-toggle ${a.showOnMap ? "on" : ""}">
+        <label class="hm-switch">
+          <input type="checkbox" data-field="aura.showOnMap" data-type="bool" data-rerender ${a.showOnMap ? "checked" : ""}>
+          <span class="hm-switch-ui"></span>
+          <span><b>Show on the map</b> — draws the aura around the token, colored by damage type</span>
+        </label>
+      </div>` : `<p class="hm-hint">Describe what it does in the Effect and Review steps — damage and saves are optional.</p>`}`;
+}
+
 function stepShape(s) {
+  if (s.actionCost === "passive") return stepShapePassive(s);
   const t = s.shape.type;
   const sizeLabel = { line: "Length (ft)", cone: "Length (ft)", burst: "Radius (ft)", emanation: "Radius (ft)" }[t];
   return `

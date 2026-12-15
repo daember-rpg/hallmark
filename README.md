@@ -4,7 +4,8 @@ A guided wizard for building unique Pathfinder 2e NPC and boss abilities in Foun
 
 ## Features
 - **Four-step wizard** — Concept → Shape → Effect → Review
-- **Presets** — Charge, Breath, Blast, Nova, Single target, Blank
+- **Presets** — Charge, Breath, Blast, Nova, Single target, Aura, Blank
+- **Passives & auras** — passive abilities, either always-on traits or auras with radius, who they affect and when they trigger; auras can be drawn around the token on the map
 - **Areas** — line, cone, burst, emanation or single target, plus a *Charge* option (the creature moves along the line and hits everything in its path)
 - **Saves & damage** — basic or full degrees of success, multiple damage types, persistent damage
 - **Conditions by result** — linked to the PF2e condition compendium, with durations

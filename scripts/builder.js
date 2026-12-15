@@ -64,7 +64,25 @@ export const DEGREES = [
   { key: "cf", label: "Critical Failure" }
 ];
 
-export const AREA_SHAPES = ["line", "cone", "burst", "emanation"];
+export const AREA_SHAPES = ["line", "cone", "burst", "emanation", "aura"];
+
+export const AURA_TIMINGS = [
+  { value: "enters", label: "Enters or starts its turn in it", text: "enters the aura or starts its turn there" },
+  { value: "starts", label: "Starts its turn in it", text: "starts its turn in the aura" },
+  { value: "ends", label: "Ends its turn in it", text: "ends its turn in the aura" },
+  { value: "within", label: "Is inside it (always)", text: null }
+];
+export const AURA_AFFECTS = [
+  { value: "all", label: "All creatures", one: "A creature" },
+  { value: "enemies", label: "Enemies only", one: "An enemy" },
+  { value: "allies", label: "Allies only", one: "An ally" }
+];
+export const AURA_COLORS = {
+  cold: "#7fc8ff", fire: "#ff7a33", electricity: "#b48cff", acid: "#8fd14f", poison: "#6fbf4a",
+  void: "#7a5aa8", vitality: "#ffe38a", spirit: "#9ad7ff", mental: "#ff8fd1", sonic: "#e0e0e0", force: "#a3b8ff"
+};
+
+export const isPassive = (s) => s.actionCost === "passive";
 
 const emptyDegrees = () => ({
   cs: { conditions: [], note: "" },
@@ -87,6 +105,7 @@ export function defaultState({ subject = "The creature" } = {}) {
     frequency: { mode: "none", recharge: "1d4", max: 1, per: "PT1M" },
     shape: { type: "cone", size: 30, width: 5, range: 60 },
     movement: { enabled: false, kind: "stride", distance: "double", feet: 60 },
+    aura: { radius: 10, timing: "starts", affects: "all", showOnMap: true },
     save: { type: "reflex", dc: 20, basic: true },
     damage: [{ formula: "4d6", type: "fire", persistent: false }],
     degrees: emptyDegrees(),
@@ -152,6 +171,18 @@ export const PRESETS = {
       frequency: { ...s.frequency, mode: "none" }
     })
   },
+  aura: {
+    label: "Aura", icon: "fa-sun", hint: "Passive, hurts those nearby",
+    apply: (s) => Object.assign(s, {
+      name: "Frigid Aura", actionCost: "passive",
+      shape: { ...s.shape, type: "aura" },
+      aura: { radius: 10, timing: "starts", affects: "all", showOnMap: true },
+      movement: { ...s.movement, enabled: false },
+      save: { type: "fortitude", dc: s.save.dc, basic: true },
+      damage: [{ formula: "2d6", type: "cold", persistent: false }],
+      frequency: { ...s.frequency, mode: "none" }
+    })
+  },
   blank: {
     label: "Blank", icon: "fa-file", hint: "Start from scratch",
     apply: (s) => Object.assign(s, {
@@ -202,7 +233,7 @@ export function formulaAverage(formula) {
 }
 
 export const isArea = (s) => AREA_SHAPES.includes(s.shape.type);
-export const isLimited = (s) => s.frequency.mode !== "none";
+export const isLimited = (s) => !isPassive(s) && s.frequency.mode !== "none";
 export const validDamage = (s) => (s.damage || []).filter((r) => formulaAverage(r.formula) !== null);
 
 // ---------- balance ----------
@@ -211,6 +242,16 @@ export function rateDamage(s, level) {
   if (!rows.length) return null;
   const L = clampLevel(level);
   const avg = rows.reduce((t, r) => t + formulaAverage(r.formula), 0);
+  if (s.shape.type === "aura") {
+    const target = Math.round(AREA_DAMAGE[L][1] / 2);
+    const ratio = avg / target;
+    const [label, tone] = ratio < 0.6 ? ["Weak", "weak"] : ratio <= 1.25 ? ["On target", "ok"]
+      : ratio <= 1.6 ? ["Strong", "strong"] : ["Very strong", "extreme"];
+    return {
+      label, tone, avg,
+      detail: `Auras hit every round, so aim for about half of at-will area damage — ~${target} at level ${L}. Yours: ~${Math.round(avg)}.`
+    };
+  }
   if (isArea(s)) {
     const row = AREA_DAMAGE[L];
     const limited = isLimited(s);
@@ -253,7 +294,7 @@ export function rateDC(s, level) {
 
 export function suggestDamage(s, level) {
   const L = clampLevel(level);
-  const target = isArea(s)
+  const target = s.shape.type === "aura" ? Math.round(AREA_DAMAGE[L][1] / 2) : isArea(s)
     ? (isLimited(s) ? AREA_DAMAGE[L][3] : AREA_DAMAGE[L][1])
     : STRIKE_DAMAGE[L][1];
   const first = (s.damage || [])[0];
@@ -336,7 +377,7 @@ export function buildDescription(s, { resolveCondition = defaultResolve } = {}) 
 
   // Header lines
   const head = [];
-  if (s.frequency.mode === "per") head.push(`<p><strong>Frequency</strong> ${freqText(s.frequency)}</p>`);
+  if (s.frequency.mode === "per" && !isPassive(s)) head.push(`<p><strong>Frequency</strong> ${freqText(s.frequency)}</p>`);
   if (s.trigger?.trim()) head.push(`<p><strong>Trigger</strong> ${esc(s.trigger.trim())}</p>`);
   if (s.requirements?.trim()) head.push(`<p><strong>Requirements</strong> ${esc(s.requirements.trim())}</p>`);
   if (head.length) out.push(...head, "<hr />");
@@ -351,7 +392,16 @@ export function buildDescription(s, { resolveCondition = defaultResolve } = {}) 
 
   const r = Number(s.shape.range) || 0;
   let mech = "";
+  let auraHead = "";
   switch (s.shape.type) {
+    case "aura": {
+      const a = s.aura || {};
+      auraHead = `<p>${Number(a.radius) || 10} feet.</p>`;
+      const who = AURA_AFFECTS.find((x) => x.value === a.affects)?.one ?? "A creature";
+      const when = AURA_TIMINGS.find((x) => x.value === a.timing);
+      mech = when?.text ? `${who} that ${when.text} ${clause}` : `${who} within the aura ${clause}`;
+      break;
+    }
     case "line":
       if (s.movement.enabled) {
         const dist = `${Number(s.shape.size) || 30} feet`;
@@ -375,13 +425,14 @@ export function buildDescription(s, { resolveCondition = defaultResolve } = {}) 
   }
 
   let recharge = "";
-  if (s.frequency.mode === "recharge") {
+  if (s.frequency.mode === "recharge" && !isPassive(s)) {
     const dice = esc(String(s.frequency.recharge || "1d4").trim());
     recharge = ` ${subj} can't use ${name} again for [[/gmr ${dice} #Recharge ${name}]]{${dice} rounds}.`;
   }
 
   const flavor = s.flavor?.trim() ? `${esc(s.flavor.trim())} ` : "";
   const para = `${flavor}${mech}${recharge}`.trim();
+  if (auraHead) out.push(auraHead);
   if (para) out.push(`<p>${para}</p>`);
 
   // Degrees of success
@@ -422,7 +473,7 @@ export function suggestedTraits(s) {
   const set = new Set();
   for (const r of validDamage(s)) if (r.type && !["untyped", "bludgeoning", "piercing", "slashing", "bleed"].includes(r.type)) set.add(r.type);
   if (s.movement.enabled && s.shape.type === "line") set.add("move");
-  if (s.shape.type === "emanation") set.add("aura");
+  if (s.shape.type === "emanation" || s.shape.type === "aura") set.add("aura");
   for (const t of s.traits) set.delete(t);
   return [...set];
 }
@@ -436,6 +487,20 @@ const ACTION_IMG = {
   passive: "systems/pf2e/icons/actions/Passive.webp"
 };
 export const defaultImg = (s) => ACTION_IMG[s.actionCost] ?? ACTION_IMG["1"];
+
+// PF2e Aura rule element: draws the aura around the token on the map.
+export function auraRules(s) {
+  if (!isPassive(s) || s.shape.type !== "aura" || !s.aura?.showOnMap) return [];
+  const type = validDamage(s)[0]?.type;
+  const color = AURA_COLORS[type] ?? "#d9a94e";
+  const slug = String(s.name || "aura").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "aura";
+  return [{
+    key: "Aura",
+    slug,
+    radius: Number(s.aura.radius) || 10,
+    appearance: { border: { color, alpha: 0.75 }, highlight: { color, alpha: 0.12 } }
+  }];
+}
 
 export function buildItemData(s, { description, moduleId, validTraits }) {
   const cost = s.actionCost;
@@ -451,7 +516,8 @@ export function buildItemData(s, { description, moduleId, validTraits }) {
       actions: { value: actionType === "action" ? Number(cost) : null },
       category: validDamage(s).length ? "offensive" : null,
       traits: { value: traits, rarity: "common", otherTags: [] },
-      frequency: s.frequency.mode === "per"
+      rules: auraRules(s),
+      frequency: s.frequency.mode === "per" && !isPassive(s)
         ? { max: Math.max(1, Number(s.frequency.max) || 1), per: s.frequency.per }
         : null
     },
@@ -604,6 +670,7 @@ const NAME_NOUN = {
   burst: ["Blast", "Eruption", "Bombard", "Meteor"],
   emanation: ["Nova", "Pulse", "Wave", "Aura"],
   single: ["Strike", "Bolt", "Gaze", "Lash"],
+  aura: ["Aura", "Presence", "Mantle", "Shroud"],
   none: ["Surge", "Fury", "Wrath"]
 };
 

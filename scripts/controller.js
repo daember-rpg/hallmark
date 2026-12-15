@@ -14,10 +14,15 @@ export function applyAction(state, action, el, { level }) {
       if (state.damage.length) state.damage[0].formula = suggestDamage(state, level);
       const t = state.damage[0]?.type;
       state.traits = t && !["bludgeoning", "piercing", "slashing", "untyped"].includes(t) ? [t] : [];
+      if (state.shape.type === "aura") state.traits.push("aura");
       return true;
     }
     case "setCost":
       state.actionCost = d.value;
+      // Passives use Aura / Always-on shapes; actives can't use Aura.
+      if (d.value === "passive" && !["aura", "none"].includes(state.shape.type)) state.shape.type = "aura";
+      if (d.value !== "passive" && state.shape.type === "aura") state.shape.type = "emanation";
+      if (d.value === "passive" && state.shape.type === "aura" && !state.traits.includes("aura")) state.traits.push("aura");
       return true;
     case "setFreq":
       state.frequency.mode = d.value;
@@ -25,6 +30,7 @@ export function applyAction(state, action, el, { level }) {
     case "setShape":
       state.shape.type = d.value;
       if (d.value !== "line") state.movement.enabled = false;
+      if (d.value === "aura" && !state.traits.includes("aura")) state.traits.push("aura");
       return true;
     case "addTrait": {
       const t = String(d.trait || "").trim().toLowerCase();
